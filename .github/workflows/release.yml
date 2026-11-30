@@ -17,7 +17,8 @@ permissions:
 
 jobs:
   release-snapshot:
-    if: startsWith(github.ref, 'refs/heads/feature/')
+    # Repo check stops forks and copies of this repo from publishing.
+    if: github.repository == 'DreamworldSolutions/firestore-redux' && startsWith(github.ref, 'refs/heads/feature/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +26,7 @@ jobs:
           fetch-depth: 0 # semantic-release needs full history and tags
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version: 26
           cache: yarn
       - run: yarn install --frozen-lockfile --non-interactive
       - name: Deploy
@@ -39,7 +40,8 @@ jobs:
           npx semantic-release
 
   release:
-    if: github.ref == 'refs/heads/main'
+    # Repo check stops forks and copies of this repo from publishing.
+    if: github.repository == 'DreamworldSolutions/firestore-redux' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +49,7 @@ jobs:
           fetch-depth: 0 # semantic-release needs full history and tags
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version: 26
           cache: yarn
       - run: yarn install --frozen-lockfile --non-interactive
       - run: echo "Running release job"
