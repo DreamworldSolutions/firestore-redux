@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'feature/**'
+      - 'fix/**'
 
 concurrency:
   group: release-${{ github.ref }}
@@ -18,7 +19,9 @@ permissions:
 jobs:
   release-snapshot:
     # Repo check stops forks and copies of this repo from publishing.
-    if: github.repository == 'DreamworldSolutions/firestore-redux' && startsWith(github.ref, 'refs/heads/feature/')
+    if: >-
+      github.repository == 'DreamworldSolutions/firestore-redux' &&
+      (startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/fix/'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +38,9 @@ jobs:
           NPM_TOKEN: ${{ secrets.SNAPSHOT_NPM_TOKEN }}
           NPM_PACKAGE_SCOPE: ${{ secrets.NPM_PACKAGE_SCOPE }}
           NPM_SNAPSHOT_REPO: ${{ secrets.NPM_SNAPSHOT_REPO }}
+          # npm config set writes here; runner.temp is emptied after every job, so the
+          # snapshot registry never carries over into another run, such as a release.
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/.npmrc
         run: |
           npm config set "${NPM_PACKAGE_SCOPE}:registry" "${NPM_SNAPSHOT_REPO}"
           npx semantic-release
