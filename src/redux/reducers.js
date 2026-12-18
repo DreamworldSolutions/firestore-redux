@@ -128,10 +128,23 @@ const firestoreReducer = (state = INITIAL_STATE, action) => {
           );
         }
 
+        // One copy of the collection for the whole snapshot. Copying it once per doc made a
+        // large first snapshot (thousands of docs) take seconds.
+        const collectionDocs = { ...get(state, `docs.${snapshot.collection}`) };
+        let collectionChanged = false;
+        const setDoc = (docId, data) => {
+          if (data === undefined) {
+            delete collectionDocs[docId];
+          } else {
+            collectionDocs[docId] = data;
+          }
+          collectionChanged = true;
+        };
+
         const removeDocs = [];
         // Updates only those documents which are actually changed.
         forEach(snapshot.docs, (doc) => {
-          if (!isEqual(doc.data,get(state, `docs.${snapshot.collection}.${doc.id}`))) {
+          if (!isEqual(doc.data, collectionDocs[doc.id])) {
 
             // When same document exists in another query, do not remove it from redux state.
             if (doc.data === undefined) {
@@ -149,11 +162,7 @@ const firestoreReducer = (state = INITIAL_STATE, action) => {
               removeDocs.push(doc.id);
             }
 
-            state = ReduxUtils.replace(
-              state,
-              `docs.${snapshot.collection}.${doc.id}`,
-              doc.data
-            );
+            setDoc(doc.id, doc.data);
           }
         });
 
@@ -174,15 +183,15 @@ const firestoreReducer = (state = INITIAL_STATE, action) => {
                 if (liveQueriesResult.includes(docId)) {
                   return;
                 }
-  
-                state = ReduxUtils.replace(
-                  state,
-                  `docs.${snapshot.collection}.${docId}`,
-                  undefined
-                );
+
+                setDoc(docId, undefined);
               });
             }
           }
+        }
+
+        if (collectionChanged) {
+          state = ReduxUtils.replace(state, `docs.${snapshot.collection}`, collectionDocs);
         }
       });
 
