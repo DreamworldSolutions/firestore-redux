@@ -12,6 +12,7 @@ import { getAuth } from 'firebase/auth';
 
 import {
   collectionGroup,
+  getCountFromServer,
   getDocs,
   onSnapshot,
   query as fsQuery,
@@ -133,6 +134,8 @@ class Query {
       ...limitCriteria
     );
 
+    this._firestoreQuery = params.q;
+
     if (once) {
       this.__queryOnce(params);
     } else {
@@ -143,6 +146,53 @@ class Query {
       this._retryResolve = resolve;
       this._retryReject = reject;
     });
+  }
+
+  /**
+   * Waits until the whole result of the query is available in the redux state.
+   * When some documents of the collection are already read by another live query, first answer of firestore
+   * may hold only those documents. So `result` & `waitTillResultAvailableInState` can resolve with a partial
+   * result. This method compares it with the count of documents on the server.
+   * @param {Number} timeout Maximum wait (in milliseconds) for the remaining documents, after the first answer.
+   * @returns {Promise} Resolved with ids of the documents, as available in the state. After `timeout`, or when
+   *  the count can't be read, resolved with the ids available so far. Rejected when the query is failed.
+   */
+  async waitTillWholeResultAvailableInState(timeout = 5000) {
+    const countRequest = this.__getCount(this._firestoreQuery).catch(() => 0);
+    await this.result;
+    await this.waitTillResultAvailableInState();
+
+    const resultInState = () => selectors.queryResult(this.store.getState(), this.id) || [];
+    let unsubscribe;
+    let timeoutId;
+    const wholeResult = countRequest.then((count) => new Promise((resolve) => {
+      const check = () => resultInState().length >= count && resolve();
+      unsubscribe = this.store.subscribe(check);
+      check();
+    }));
+    const timedOut = new Promise((resolve) => {
+      timeoutId = setTimeout(resolve, timeout);
+    });
+    await Promise.race([wholeResult, timedOut]);
+    clearTimeout(timeoutId);
+    // On timeout, the count may still be pending; unsubscribes once it's read.
+    countRequest.then(() => unsubscribe && unsubscribe());
+    return resultInState();
+  }
+
+  /**
+   * Reads count of the documents from the server, without reading the documents.
+   * @param {String} collection Collection / Subcollection ID.
+   * @param {Object} criteria `{ where }`
+   * @returns {Promise} Resolved with the count, rejected when read is failed.
+   */
+  getCount(collection, { where } = {}) {
+    return this.__getCount(fsQuery(collectionGroup(this.db, collection), ...this.__getWhereCriteria(where)));
+  }
+
+  async __getCount(firestoreQuery) {
+    const snapshot = await getCountFromServer(firestoreQuery);
+    return snapshot.data().count;
   }
 
   /**

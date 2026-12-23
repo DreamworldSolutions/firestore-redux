@@ -61,6 +61,25 @@ const docsByQuery = firestoreRedux.selectors.docsByQuery({ state, queryId }); //
 const allDocs = firestoreRedux.selectors.allDocs({ state, collection }); // [{id, ...}, {id, ...}, ...]
 ```
 
+#### Wait for the whole result
+
+When some documents of the collection are already read by another live query, first answer of Firestore may hold
+only those documents. So `query.result` can be partial. To wait until all the documents are available in redux state:
+
+```javascript
+const query = firestoreRedux.query(collection, { id, where });
+
+// Compares the result with count of the documents on the server. Waits maximum 5 seconds (default) for the remaining documents.
+const docIds = await query.waitTillWholeResultAvailableInState();
+```
+
+### Read count of documents
+
+```javascript
+// Reads only the count from the server. Nothing is stored in redux state.
+const count = await firestoreRedux.getCount(collection, { where: [["userId", "==", userId]] });
+```
+
 ### Read document by it's ID.
 
 ```javascript

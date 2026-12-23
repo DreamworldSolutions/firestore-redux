@@ -131,6 +131,25 @@ class FirestoreRedux {
   }
 
   /**
+   * Reads count of the documents from the server, without reading the documents. Nothing is stored in redux state.
+   * @param {String} collection Collection / Subcollection ID.
+   * @param {Object} criteria Query criteria. e.g. `{ where }`
+   * @returns {Promise} Resolved with the count, rejected when read is failed.
+   */
+  getCount(collection, criteria) {
+    if (!this.store || !this.db) {
+      throw new Error("firebase-redux > getCount : firestore-redux is not initialized yet.");
+    }
+
+    if (!collection) {
+      throw new Error("firestore-redux > getCount : collection is not provided");
+    }
+
+    const instance = new Query(this.store, this.db, this.readPollingConfig, this.reauthorizePollingConfig, this.reauthorize);
+    return instance.getCount(collection, criteria);
+  }
+
+  /**
    * Saves documents in redux state + remote.
    * @param {String} collectionPath Collection/Subcollection path.
    * @param {Object|Array} docs Single Document or list of documents to be saved.
