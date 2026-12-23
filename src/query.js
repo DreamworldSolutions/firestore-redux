@@ -5,6 +5,7 @@ import get from "lodash-es/get.js";
 import isEmpty from "lodash-es/isEmpty.js";
 import map from 'lodash-es/map.js';
 import find from 'lodash-es/find.js';
+import difference from 'lodash-es/difference.js';
 import { retry as reAttempt } from "@lifeomic/attempt";
 import queryActionDispatcher, { actionPayload as querytActionPayload} from "./query-action-dispatcher.js";
 import snapshotActionDispatcher from "./snapshot-action-dispatcher.js";
@@ -133,6 +134,8 @@ class Query {
       ...limitCriteria
     );
 
+    this._firestoreQuery = params.q;
+
     if (once) {
       this.__queryOnce(params);
     } else {
@@ -143,6 +146,56 @@ class Query {
       this._retryResolve = resolve;
       this._retryReject = reject;
     });
+  }
+
+  /**
+   * Waits until the whole result of the query is available in the redux state.
+   * When some documents of the collection are already read by another live query, first answer of firestore
+   * may hold only those documents. So `result` & `waitTillResultAvailableInState` can resolve with a partial
+   * result. This method waits for the answer of the server.
+   * It doesn't cost any extra read: firestore serves its listener from the running listen of this query.
+   * @param {Number} timeout Maximum wait (in milliseconds) for the server, e.g. when the device is offline.
+   * @returns {Promise} Resolved with ids of the documents, as available in the state. After `timeout`, or when
+   *  the query is cancelled, resolved with the ids available so far. Rejected when the query is failed.
+   */
+  async waitTillWholeResultAvailableInState(timeout = 30000) {
+    await this.result;
+    await this.waitTillResultAvailableInState();
+
+    const resultInState = () => selectors.queryResult(this.store.getState(), this.id);
+    const isLive = () => selectors.queryStatus(this.store.getState(), this.id) === "LIVE";
+    // One time query is always answered by the server. A cancelled query has no running listen to share.
+    if (this._criteria.once || !isLive()) {
+      return resultInState();
+    }
+
+    const unsubscribes = [];
+    try {
+      await new Promise((resolve, reject) => {
+        let serverDocIds;
+        const check = () => {
+          if (!isLive() || (serverDocIds && isEmpty(difference(serverDocIds, resultInState())))) {
+            resolve();
+          }
+        };
+        const timeoutId = setTimeout(resolve, timeout);
+        unsubscribes.push(
+          () => clearTimeout(timeoutId),
+          this.store.subscribe(check),
+          onSnapshot(this._firestoreQuery, { includeMetadataChanges: true }, (snapshot) => {
+            if (!snapshot.metadata.fromCache) {
+              serverDocIds = map(snapshot.docs, "id");
+              check();
+            }
+          }, reject)
+        );
+      });
+    } finally {
+      forEach(unsubscribes, (unsubscribe) => {
+        unsubscribe();
+      });
+    }
+    return resultInState();
   }
 
   /**
