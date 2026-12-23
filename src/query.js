@@ -158,7 +158,7 @@ class Query {
    *  the count can't be read, resolved with the ids available so far. Rejected when the query is failed.
    */
   async waitTillWholeResultAvailableInState(timeout = 5000) {
-    const countRequest = this.__getCount(this._firestoreQuery).catch(() => 0);
+    const countRequest = getCountFromServer(this._firestoreQuery).then((snapshot) => snapshot.data().count).catch(() => 0);
     await this.result;
     await this.waitTillResultAvailableInState();
 
@@ -178,21 +178,6 @@ class Query {
     // On timeout, the count may still be pending; unsubscribes once it's read.
     countRequest.then(() => unsubscribe && unsubscribe());
     return resultInState();
-  }
-
-  /**
-   * Reads count of the documents from the server, without reading the documents.
-   * @param {String} collection Collection / Subcollection ID.
-   * @param {Object} criteria `{ where }`
-   * @returns {Promise} Resolved with the count, rejected when read is failed.
-   */
-  getCount(collection, { where } = {}) {
-    return this.__getCount(fsQuery(collectionGroup(this.db, collection), ...this.__getWhereCriteria(where)));
-  }
-
-  async __getCount(firestoreQuery) {
-    const snapshot = await getCountFromServer(firestoreQuery);
-    return snapshot.data().count;
   }
 
   /**

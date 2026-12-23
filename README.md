@@ -73,13 +73,6 @@ const query = firestoreRedux.query(collection, { id, where });
 const docIds = await query.waitTillWholeResultAvailableInState();
 ```
 
-### Read count of documents
-
-```javascript
-// Reads only the count from the server. Nothing is stored in redux state.
-const count = await firestoreRedux.getCount(collection, { where: [["userId", "==", userId]] });
-```
-
 ### Read document by it's ID.
 
 ```javascript
