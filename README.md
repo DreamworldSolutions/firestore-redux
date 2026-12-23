@@ -69,7 +69,7 @@ only those documents. So `query.result` can be partial. To wait until all the do
 ```javascript
 const query = firestoreRedux.query(collection, { id, where });
 
-// Compares the result with count of the documents on the server. Waits maximum 5 seconds (default) for the remaining documents.
+// Waits for the answer of the server, maximum 30 seconds (default). It doesn't cost any extra read.
 const docIds = await query.waitTillWholeResultAvailableInState();
 ```
 
