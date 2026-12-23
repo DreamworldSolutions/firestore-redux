@@ -163,9 +163,14 @@ class Query {
     await this.waitTillResultAvailableInState();
 
     const resultInState = () => selectors.queryResult(this.store.getState(), this.id);
-    const isLive = () => selectors.queryStatus(this.store.getState(), this.id) === "LIVE";
+    const status = () => selectors.queryStatus(this.store.getState(), this.id);
+    const error = () => selectors.queryError(this.store.getState(), this.id);
+    // The server can refuse a query after it's first answer is given from the already read documents.
+    if (status() === "FAILED") {
+      throw error();
+    }
     // One time query is always answered by the server. A cancelled query has no running listen to share.
-    if (this._criteria.once || !isLive()) {
+    if (this._criteria.once || status() !== "LIVE") {
       return resultInState();
     }
 
@@ -174,7 +179,11 @@ class Query {
       await new Promise((resolve, reject) => {
         let serverDocIds;
         const check = () => {
-          if (!isLive() || (serverDocIds && isEmpty(difference(serverDocIds, resultInState())))) {
+          if (status() === "FAILED") {
+            reject(error());
+            return;
+          }
+          if (status() !== "LIVE" || (serverDocIds && isEmpty(difference(serverDocIds, resultInState())))) {
             resolve();
           }
         };
